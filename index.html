@@ -591,7 +591,13 @@ window.renderZenithCaptcha=function(){if(sessionStorage.getItem('zenith_captcha_
 </script>
 <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?onload=renderZenithCaptcha&render=explicit" async defer></script>
 </head><body>
+ <video id="homeWallpaper" autoplay muted loop playsinline>
+  <source src="assets/home-wallpaper.mp4" type="video/mp4">
+</video>
 <div id="captchaGate" role="dialog" aria-modal="true" aria-labelledby="captchaTitle">
+ <video id="captchaWallpaper" autoplay muted loop playsinline>
+  <source src="assets/captcha-wallpaper.mp4" type="video/mp4">
+</video>
  <div class="captcha-card"><div class="captcha-logo">♛ ZENITH STORE</div><h1 id="captchaTitle">Verificação de segurança</h1><p>Confirme que você é uma pessoa para continuar até a loja.</p><div id="turnstileWidget"></div><div id="captchaStatus" aria-live="polite">Carregando verificação segura...</div><p style="font-size:11px;margin-bottom:0">Proteção Cloudflare Turnstile</p></div>
 </div>
 <script>if(sessionStorage.getItem("zenith_captcha_verified")==="1")document.body.classList.add("captcha-ok");</script>
