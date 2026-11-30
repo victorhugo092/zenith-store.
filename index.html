@@ -261,14 +261,56 @@ function botAnswer(q){q=q.toLowerCase();if(/entrega|receber|código|codigo/.test
 function contactWhatsApp(){let phone=(localStorage.getItem("zs_contact")||"").replace(/\D/g,"");if(!phone){alert("Configure o WhatsApp da loja em Configurações com DDI e DDD, somente números.");openView("settings");return}let msg=encodeURIComponent("Olá! Preciso de ajuda com a ZENITH STORE. Meu caso precisa de atendimento do suporte.");window.open("https://wa.me/"+phone+"?text="+msg,"_blank")}
 
 function saveSettings(){let name=document.getElementById("settingName").value.trim()||"ZENITH STORE";localStorage.setItem("zs_name",name);localStorage.setItem("zs_contact",document.getElementById("settingContact").value);document.getElementById("settingsMsg").textContent="Salvo neste navegador. Para todos os visitantes, publique novamente o arquivo."}
-// Carrossel automático lento (6,5 s) com pause ao passar o mouse ou focar controles
-let heroIndex=0,heroTimer=null;const heroSlides=[...document.querySelectorAll(".heroitem")],heroDots=[...document.querySelectorAll("[data-hero-dot]")];
-function showHero(i){if(!heroSlides.length)return;heroIndex=(i+heroSlides.length)%heroSlides.length;heroSlides.forEach((el,n)=>{el.classList.toggle("is-active",n===heroIndex);el.setAttribute("aria-hidden",n===heroIndex?"false":"true")});heroDots.forEach((el,n)=>el.setAttribute("aria-current",n===heroIndex?"true":"false"))}
-function stopHero(){if(heroTimer){clearInterval(heroTimer);heroTimer=null}}
-function startHero(){stopHero();heroTimer=setInterval(()=>showHero(heroIndex+1),6500)}
-showHero(0);startHero();document.getElementById("heroPrev")?.addEventListener("click",()=>{showHero(heroIndex-1);startHero()});document.getElementById("heroNext")?.addEventListener("click",()=>{showHero(heroIndex+1);startHero()});heroDots.forEach((d,i)=>d.addEventListener("click",()=>{showHero(i);startHero()}));const hero=document.getElementById("heroCarousel");hero?.addEventListener("mouseenter",stopHero);hero?.addEventListener("mouseleave",startHero);hero?.addEventListener("focusin",stopHero);hero?.addEventListener("focusout",startHero);
-renderProducts();renderCart();renderOrders();renderFeedback();
- <audio id="zenithMusic"
+
+// Carrossel automático lento (6,5 s)
+let heroIndex=0,heroTimer=null;
+const heroSlides=[...document.querySelectorAll(".heroitem")];
+const heroDots=[...document.querySelectorAll("[data-hero-dot]")];
+
+function showHero(i){
+  if(!heroSlides.length)return;
+  heroIndex=(i+heroSlides.length)%heroSlides.length;
+  heroSlides.forEach((el,n)=>{
+    el.classList.toggle("is-active",n===heroIndex);
+    el.setAttribute("aria-hidden",n===heroIndex?"false":"true");
+  });
+  heroDots.forEach((el,n)=>el.setAttribute("aria-current",n===heroIndex?"true":"false"));
+}
+function stopHero(){
+  if(heroTimer){clearInterval(heroTimer);heroTimer=null;}
+}
+function startHero(){
+  stopHero();
+  heroTimer=setInterval(()=>showHero(heroIndex+1),6500);
+}
+
+showHero(0);
+startHero();
+
+document.getElementById("heroPrev")?.addEventListener("click",()=>{
+  showHero(heroIndex-1);startHero();
+});
+document.getElementById("heroNext")?.addEventListener("click",()=>{
+  showHero(heroIndex+1);startHero();
+});
+heroDots.forEach((d,i)=>d.addEventListener("click",()=>{
+  showHero(i);startHero();
+}));
+
+const hero=document.getElementById("heroCarousel");
+hero?.addEventListener("mouseenter",stopHero);
+hero?.addEventListener("mouseleave",startHero);
+hero?.addEventListener("focusin",stopHero);
+hero?.addEventListener("focusout",startHero);
+
+renderProducts();
+renderCart();
+renderOrders();
+renderFeedback();
+
+</script>
+
+<audio id="zenithMusic"
   src="assets/zenith-chill-completa-loop.wav"
   loop preload="none"></audio>
 
@@ -283,69 +325,80 @@ renderProducts();renderCart();renderOrders();renderFeedback();
 
 <style>
 #zenithPlayer {
-  position: fixed;
-  right: 18px;
-  bottom: 18px;
-  z-index: 9999;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 12px 16px;
-  border: 1px solid #a855f7;
-  border-radius: 16px;
-  background: rgba(15, 8, 30, .94);
-  color: white;
-  box-shadow: 0 0 18px #9333ea88;
-  font-family: Arial, sans-serif;
+  position:fixed;
+  right:18px;
+  bottom:18px;
+  z-index:9999;
+  display:flex;
+  align-items:center;
+  gap:12px;
+  padding:12px 16px;
+  border:1px solid #a855f7;
+  border-radius:16px;
+  background:rgba(15,8,30,.94);
+  color:white;
+  box-shadow:0 0 18px #9333ea88;
+  font-family:Arial,sans-serif;
 }
 #zenithPlayer button {
-  border: 0;
-  color: white;
-  background: transparent;
-  font-size: 21px;
-  cursor: pointer;
+  border:0;
+  color:white;
+  background:transparent;
+  font-size:21px;
+  cursor:pointer;
 }
 .zenithMusicInfo {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
+  display:flex;
+  flex-direction:column;
+  gap:3px;
 }
 .zenithMusicInfo small {
-  color: #c4a4e8;
-  font-size: 11px;
+  color:#c4a4e8;
+  font-size:11px;
+}
+@media(max-width:480px){
+  #zenithPlayer{
+    right:10px;
+    bottom:10px;
+    padding:9px 12px;
+  }
 }
 </style>
 
 <script>
-(() => {
-  const music = document.getElementById('zenithMusic');
-  const play = document.getElementById('zenithPlay');
-  const mute = document.getElementById('zenithMute');
+(()=>{
+  const music=document.getElementById("zenithMusic");
+  const play=document.getElementById("zenithPlay");
+  const mute=document.getElementById("zenithMute");
 
-  music.volume = 0.15;
+  if(!music||!play||!mute)return;
 
-  play.addEventListener('click', async () => {
-    if (music.paused) {
-      try {
+  music.volume=0.15;
+
+  play.addEventListener("click",async()=>{
+    if(music.paused){
+      try{
         await music.play();
-        play.textContent = 'Ⅱ';
-      } catch {
-        play.textContent = '▶';
+        play.textContent="Ⅱ";
+      }catch{
+        play.textContent="▶";
       }
-    } else {
+    }else{
       music.pause();
-      play.textContent = '▶';
+      play.textContent="▶";
     }
   });
 
-  mute.addEventListener('click', () => {
-    music.muted = !music.muted;
-    mute.textContent = music.muted ? '🔇' : '🔊';
+  mute.addEventListener("click",()=>{
+    music.muted=!music.muted;
+    mute.textContent=music.muted?"🔇":"🔊";
   });
 
-  music.addEventListener('ended', () => {
-    play.textContent = '▶';
+  music.addEventListener("ended",()=>{
+    play.textContent="▶";
   });
 })();
 </script>
-</script></body></html>
+
+</body>
+</html>
