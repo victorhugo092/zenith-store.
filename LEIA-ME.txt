@@ -1,0 +1,39 @@
+ZENITH STORE — PACOTE FINAL DE CONFIGURAÇÃO
+
+ARQUIVOS
+- index.html: interface da loja, catálogo, carrinho, pedidos de demonstração e feedback.
+- assets/: imagens do site. Mantenha esta pasta ao lado do index.html.
+- config.js: chave PÚBLICA do Cloudflare Turnstile.
+- server.js: servidor local/Node e validação do CAPTCHA no servidor.
+- package.json: comando para iniciar o servidor.
+- .env.example: modelo para guardar a chave secreta.
+
+TESTAR NO COMPUTADOR (Node.js 18 ou mais recente)
+1. Extraia o ZIP inteiro para uma pasta.
+2. Instale Node.js 18+ se ainda não tiver.
+3. Abra um terminal dentro da pasta extraída.
+4. Execute: npm start
+5. Abra no navegador: http://localhost:8080
+6. A chave de teste está configurada e deve permitir testar o fluxo. Chaves de teste não protegem uma loja real.
+
+ATIVAR CAPTCHA REAL (Cloudflare Turnstile)
+1. Acesse https://dash.cloudflare.com/ e entre/crie sua conta.
+2. Abra Turnstile e crie um widget para o domínio onde o site será publicado.
+3. Escolha o modo Managed e cadastre seu domínio (sem http/https e sem caminhos).
+4. Copie a Site Key e a Secret Key.
+5. Abra config.js e substitua o valor de ZENITH_SITEKEY pela SITE KEY real.
+6. No serviço de hospedagem Node, configure a variável de ambiente TURNSTILE_SECRET_KEY com a SECRET KEY real.
+7. Configure NODE_ENV=production e publique a pasta como aplicação Node (Node 18+). O serviço deve executar `npm start`.
+8. Teste em seu domínio publicado. Não use as chaves de teste em produção.
+
+IMPORTANTE SOBRE SEGURANÇA E PAGAMENTOS
+- A Secret Key só deve existir nas variáveis de ambiente do servidor; não envie .env para ninguém nem publique esse arquivo.
+- O servidor valida o token no endpoint Siteverify da Cloudflare. A validação no servidor é necessária; o widget sozinho não basta.
+- Este projeto ainda é uma DEMONSTRAÇÃO: não recebe pagamentos reais, não gera Pix pagável, não entrega códigos e não tem banco de dados compartilhado. Carrinho, pedidos e avaliações ficam no navegador de cada visitante.
+- Para vendas reais, será necessário backend persistente, gestão de estoque/entrega e checkout de um provedor de pagamentos seguro. Não colete dados de cartão diretamente neste site.
+- Para enviar o projeto, compartilhe o ZIP completo. Não remova `assets/`, `config.js`, `server.js` ou `package.json`.
+
+Documentação oficial:
+https://developers.cloudflare.com/turnstile/get-started/
+https://developers.cloudflare.com/turnstile/get-started/server-side-validation/
+https://developers.cloudflare.com/turnstile/troubleshooting/testing/
