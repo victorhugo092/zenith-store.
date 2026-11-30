@@ -97,7 +97,125 @@ function sendJson(res, status, data) {
 
   res.end(JSON.stringify(data));
 }
+const ADMIN_COOKIE = 'zenith_admin_session';
+const ADMIN_SESSION_MS = 8 * 60 * 60 * 1000; // 8 horas
+const loginAttempts = new Map();
 
+function safeCompare(a, b) {
+  const bufferA = Buffer.from(String(a));
+  const bufferB = Buffer.from(String(b));
+
+  if (bufferA.length !== bufferB.length) return false;
+
+  return crypto.timingSafeEqual(bufferA, bufferB);
+}
+
+function createAdminToken() {
+  const secret = process.env.ADMIN_SESSION_SECRET;
+
+  if (!secret || secret.length < 32) {
+    throw new Error('ADMIN_SESSION_SECRET precisa ter pelo menos 32 caracteres.');
+  }
+
+  const payload = Buffer.from(JSON.stringify({
+    exp: Date.now() + ADMIN_SESSION_MS
+  })).toString('base64url');
+
+  const signature = crypto
+    .createHmac('sha256', secret)
+    .update(payload)
+    .digest('base64url');
+
+  return `${payload}.${signature}`;
+}
+
+function verifyAdminToken(req) {
+  const secret = process.env.ADMIN_SESSION_SECRET;
+  if (!secret || secret.length < 32) return false;
+
+  const cookies = (req.headers.cookie || '').split(';');
+
+  const cookie = cookies.find(item =>
+    item.trim().startsWith(ADMIN_COOKIE + '=')
+  );
+
+  if (!cookie) return false;
+
+  const token = cookie.trim().slice(ADMIN_COOKIE.length + 1);
+  const parts = token.split('.');
+
+  if (parts.length !== 2) return false;
+
+  const [payload, signature] = parts;
+
+  const expectedSignature = crypto
+    .createHmac('sha256', secret)
+    .update(payload)
+    .digest('base64url');
+
+  if (!safeCompare(signature, expectedSignature)) return false;
+
+  try {
+    const data = JSON.parse(
+      Buffer.from(payload, 'base64url').toString('utf8')
+    );
+
+    return Number.isFinite(data.exp) && data.exp > Date.now();
+  } catch {
+    return false;
+  }
+}
+
+function setAdminCookie(res, token) {
+  const secure = process.env.NODE_ENV === 'production' ||
+    process.env.RENDER === 'true';
+
+  res.setHeader('Set-Cookie',
+    `${ADMIN_COOKIE}=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${Math.floor(ADMIN_SESSION_MS / 1000)}${secure ? '; Secure' : ''}`
+  );
+}
+
+function clearAdminCookie(res) {
+  const secure = process.env.NODE_ENV === 'production' ||
+    process.env.RENDER === 'true';
+
+  res.setHeader('Set-Cookie',
+    `${ADMIN_COOKIE}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0${secure ? '; Secure' : ''}`
+  );
+}
+
+function isLoginBlocked(ip) {
+  const attempt = loginAttempts.get(ip);
+
+  if (!attempt) return false;
+
+  if (attempt.blockedUntil && attempt.blockedUntil > Date.now()) {
+    return true;
+  }
+
+  if (Date.now() - attempt.firstAt > 15 * 60 * 1000) {
+    loginAttempts.delete(ip);
+  }
+
+  return false;
+}
+
+function recordLoginFailure(ip) {
+  const now = Date.now();
+  let attempt = loginAttempts.get(ip);
+
+  if (!attempt || now - attempt.firstAt > 15 * 60 * 1000) {
+    attempt = { count: 0, firstAt: now };
+  }
+
+  attempt.count++;
+
+  if (attempt.count >= 5) {
+    attempt.blockedUntil = now + 15 * 60 * 1000;
+  }
+
+  loginAttempts.set(ip, attempt);
+}
 function readBody(req, maxBytes = 100000) {
   return new Promise((resolve, reject) => {
     let body = '';
