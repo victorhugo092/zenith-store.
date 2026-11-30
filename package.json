@@ -2,7 +2,14 @@
   "name": "zenith-store-demo",
   "version": "1.0.0",
   "private": true,
-  "description": "Zenith Store demo with Cloudflare Turnstile server-side verification",
-  "scripts": {"start": "node server.js"},
-  "engines": {"node": ">=18"}
+  "description": "Zenith Store with PostgreSQL and Cloudflare Turnstile",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "pg": "^8.16.3"
+  }
 }
