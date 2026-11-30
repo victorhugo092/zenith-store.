@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Administração | Zenith Store</title>
+
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 20px;
+      background: #100d19;
+      color: #fff;
+      font-family: Arial, sans-serif;
+    }
+
+    .container {
+      max-width: 950px;
+      margin: 40px auto;
+    }
+
+    .panel {
+      background: #1c1728;
+      border: 1px solid #39304d;
+      border-radius: 16px;
+      padding: 24px;
+      margin-bottom: 20px;
+    }
+
+    h1 {
+      color: #b99aff;
+      margin-top: 0;
+    }
+
+    input, button {
+      width: 100%;
+      padding: 14px;
+      margin-top: 12px;
+      border-radius: 9px;
+      border: 1px solid #514365;
+      font-size: 16px;
+    }
+
+    input {
+      background: #100d19;
+      color: white;
+    }
+
+    button {
+      background: #8b5cf6;
+      color: white;
+      border: 0;
+      font-weight: bold;
+      cursor: pointer;
+    }
+
+    button:hover {
+      background: #7544df;
+    }
+
+    .secondary {
+      background: #39304d;
+    }
+
+    .message {
+      color: #ffaaaa;
+      margin-top: 12px;
+    }
+
+    .order {
+      background: #100d19;
+      border: 1px solid #39304d;
+      border-radius: 12px;
+      padding: 18px;
+      margin-top: 14px;
+      overflow-wrap: anywhere;
+    }
+
+    .order h3 {
+      color: #c7aaff;
+      margin-top: 0;
+    }
+
+    .order pre {
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      color: #ddd;
+      font-size: 13px;
+    }
+
+    .hidden {
+      display: none;
+    }
+
+    .top {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+    }
+
+    .top button {
+      width: auto;
+      min-width: 120px;
+    }
+  </style>
+</head>
+
+<body>
+  <main class="container">
+    <section class="panel" id="loginPanel">
+      <h1>Zenith Store</h1>
+      <h2>Área do administrador</h2>
+      <p>Entre com sua senha administrativa.</p>
+
+      <form id="loginForm">
+        <input
+          id="password"
+          type="password"
+          placeholder="Senha de administrador"
+          autocomplete="current-password"
+          required
+        >
+
+        <button type="submit">Entrar</button>
+      </form>
+
+      <p class="message" id="loginMessage"></p>
+    </section>
+
+    <section class="panel hidden" id="ordersPanel">
+      <div class="top">
+        <div>
+          <h1>Pedidos</h1>
+          <p id="totalOrders">Carregando pedidos...</p>
+        </div>
+
+        <button class="secondary" id="logoutButton">
+          Sair
+        </button>
+      </div>
+
+      <button id="refreshButton">Atualizar pedidos</button>
+      <p class="message" id="ordersMessage"></p>
+      <div id="ordersList"></div>
+    </section>
+  </main>
+
+  <script>
+    const loginPanel = document.getElementById('loginPanel');
+    const ordersPanel = document.getElementById('ordersPanel');
+    const loginForm = document.getElementById('loginForm');
+    const passwordInput = document.getElementById('password');
+    const loginMessage = document.getElementById('loginMessage');
+    const ordersMessage = document.getElementById('ordersMessage');
+    const ordersList = document.getElementById('ordersList');
+    const totalOrders = document.getElementById('totalOrders');
+
+    function showLogin() {
+      loginPanel.classList.remove('hidden');
+      ordersPanel.classList.add('hidden');
+    }
+
+    function showOrders() {
+      loginPanel.classList.add('hidden');
+      ordersPanel.classList.remove('hidden');
+    }
+
+    function addText(parent, tag, value) {
+      const element = document.createElement(tag);
+      element.textContent = value;
+      parent.appendChild(element);
+      return element;
+    }
+
+    async function loadOrders() {
+      ordersMessage.textContent = 'Carregando...';
+      ordersList.replaceChildren();
+
+      try {
+        const response = await fetch('/api/admin/orders', {
+          credentials: 'same-origin',
+          cache: 'no-store'
+        });
+
+        const data = await response.json();
+
+        if (response.status === 401) {
+          showLogin();
+          ordersMessage.textContent = 'Faça login para ver os pedidos.';
+          return;
+        }
+
+        if (!response.ok || !data.success) {
+          throw new Error(data.message || 'Erro ao carregar pedidos.');
+        }
+
+        showOrders();
+        totalOrders.textContent = 'Total de pedidos: ' + data.total;
+        ordersMessage.textContent = '';
+
+        if (!data.orders.length) {
+          ordersMessage.textContent = 'Ainda não há pedidos.';
+          return;
+        }
+
+        data.orders.forEach(order => {
+          const card = document.createElement('article');
+          card.className = 'order';
+
+          addText(card, 'h3', order.code);
+          addText(card, 'p', 'Cliente: ' + order.customer_name);
+          addText(card, 'p', 'E-mail: ' + order.customer_email);
+          addText(card, 'p', 'Total: R$ ' +
+            (Number(order.total_cents) / 100).toFixed(2).replace('.', ','));
+          addText(card, 'p', 'Pagamento: ' + order.payment_method);
+          addText(card, 'p', 'Status: ' + order.status);
+          addText(card, 'p', 'Data: ' +
+            new Date(order.created_at).toLocaleString('pt-BR'));
+
+          addText(card, 'h4', 'Itens do pedido');
+
+          const items = document.createElement('pre');
+          items.textContent = JSON.stringify(order.items, null, 2);
+          card.appendChild(items);
+
+          ordersList.appendChild(card);
+        });
+      } catch (error) {
+        ordersMessage.textContent = error.message;
+      }
+    }
+
+    loginForm.addEventListener('submit', async event => {
+      event.preventDefault();
+      loginMessage.textContent = 'Verificando senha...';
+
+      try {
+        const response = await fetch('/api/admin/login', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: {
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            password: passwordInput.value
+          })
+        });
+
+        const data = await response.json();
+
+        if (!response.ok || !data.success) {
+          loginMessage.textContent = data.message || 'Não foi possível entrar.';
+          return;
+        }
+
+        passwordInput.value = '';
+        loginMessage.textContent = '';
+        await loadOrders();
+      } catch {
+        loginMessage.textContent = 'Erro de conexão.';
+      }
+    });
+
+    document.getElementById('refreshButton')
+      .addEventListener('click', loadOrders);
+
+    document.getElementById('logoutButton')
+      .addEventListener('click', async () => {
+        await fetch('/api/admin/logout', {
+          method: 'POST',
+          credentials: 'same-origin'
+        });
+
+        showLogin();
+        loginMessage.textContent = 'Você saiu da área administrativa.';
+      });
+
+    // Se já estiver logado, tenta carregar os pedidos.
+    loadOrders();
+  </script>
+</body>
+</html>
