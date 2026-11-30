@@ -329,6 +329,125 @@ function calculateOrder(items) {
 }
 
 async function handleApi(req, res, url) {
+  // Login privado do administrador.
+  if (req.method === 'POST' && url.pathname === '/api/admin/login') {
+    const adminPassword = process.env.ADMIN_PASSWORD;
+    const sessionSecret = process.env.ADMIN_SESSION_SECRET;
+    const ip = req.socket.remoteAddress || 'unknown';
+
+    if (!adminPassword || !sessionSecret || sessionSecret.length < 32) {
+      return sendJson(res, 503, {
+        success: false,
+        message: 'A configuração do administrador está incompleta.'
+      });
+    }
+
+    if (isLoginBlocked(ip)) {
+      return sendJson(res, 429, {
+        success: false,
+        message: 'Muitas tentativas. Aguarde 15 minutos.'
+      });
+    }
+
+    try {
+      const body = await readBody(req, 5000);
+      const password = typeof body.password === 'string'
+        ? body.password
+        : '';
+
+      if (!safeCompare(password, adminPassword)) {
+        recordLoginFailure(ip);
+
+        return sendJson(res, 401, {
+          success: false,
+          message: 'Senha incorreta.'
+        });
+      }
+
+      loginAttempts.delete(ip);
+
+      const token = createAdminToken();
+      setAdminCookie(res, token);
+
+      return sendJson(res, 200, {
+        success: true,
+        message: 'Login realizado.'
+      });
+    } catch (error) {
+      console.error('Erro no login administrativo:', error.message);
+
+      return sendJson(res, 400, {
+        success: false,
+        message: 'Não foi possível realizar o login.'
+      });
+    }
+  }
+
+  // Encerrar sessão administrativa.
+  if (req.method === 'POST' && url.pathname === '/api/admin/logout') {
+    clearAdminCookie(res);
+
+    return sendJson(res, 200, {
+      success: true
+    });
+  }
+
+  // Consultar pedidos: somente administrador autenticado.
+  if (req.method === 'GET' && url.pathname === '/api/admin/orders') {
+    if (!verifyAdminToken(req)) {
+      return sendJson(res, 401, {
+        success: false,
+        message: 'Acesso restrito ao administrador.'
+      });
+    }
+
+    if (!pool || !dbReady) {
+      return sendJson(res, 503, {
+        success: false,
+        message: 'Banco de dados indisponível.'
+      });
+    }
+
+    try {
+      const requestedLimit = Number(url.searchParams.get('limit') || 50);
+      const requestedOffset = Number(url.searchParams.get('offset') || 0);
+
+      const limit = Number.isInteger(requestedLimit)
+        ? Math.min(Math.max(requestedLimit, 1), 100)
+        : 50;
+
+      const offset = Number.isInteger(requestedOffset)
+        ? Math.max(requestedOffset, 0)
+        : 0;
+
+      const [ordersResult, countResult] = await Promise.all([
+        pool.query(
+          `SELECT id, code, customer_name, customer_email, items,
+                  total_cents, payment_method, status, created_at
+           FROM orders
+           ORDER BY created_at DESC
+           LIMIT $1 OFFSET $2`,
+          [limit, offset]
+        ),
+        pool.query('SELECT COUNT(*)::int AS total FROM orders')
+      ]);
+
+      return sendJson(res, 200, {
+        success: true,
+        orders: ordersResult.rows,
+        total: countResult.rows[0].total,
+        limit,
+        offset
+      });
+    } catch (error) {
+      console.error('Erro ao consultar pedidos:', error.message);
+
+      return sendJson(res, 500, {
+        success: false,
+        message: 'Não foi possível consultar os pedidos.'
+      });
+    }
+  }
   // Status do banco de dados.
   if (req.method === 'GET' && url.pathname === '/api/db-status') {
     return sendJson(res, 200, { connected: dbReady });
