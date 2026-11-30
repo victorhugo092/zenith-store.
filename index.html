@@ -61,6 +61,108 @@ body.captcha-ok #captchaGate{display:none}
 #turnstileWidget{display:flex;justify-content:center;min-height:65px}
 #captchaStatus{font-size:12px;color:#c5b5d8;min-height:20px;margin-top:10px}
 @media(max-width:480px){.captcha-card{padding:22px 16px}}
+ /* ===== ZENITH STORE — WALLPAPERS ===== */
+
+body {
+  position: relative;
+  isolation: isolate;
+  background: #070610 !important;
+  letter-spacing: .08px;
+}
+
+/* Fundo animado da página inicial */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image:
+    linear-gradient(180deg, #07061055, #070610b8),
+    url("assets/home-wallpaper.png");
+  background-size: cover, 300% 300%;
+  background-position: center, 0% 0%;
+  background-repeat: no-repeat;
+  animation: zenithHomeWallpaper 36s steps(1) infinite;
+}
+
+/* Fundo animado da tela de verificação */
+#captchaGate {
+  position: fixed;
+  isolation: isolate;
+  overflow: hidden;
+  background: #070610 !important;
+}
+
+#captchaGate::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(180deg, #07061055, #070610bd),
+    url("assets/captcha-wallpaper.png");
+  background-size: cover, 300% 300%;
+  background-position: center, 0% 0%;
+  background-repeat: no-repeat;
+  animation: zenithCaptchaWallpaper 36s steps(1) infinite;
+}
+
+.captcha-card {
+  position: relative;
+  z-index: 1;
+  background: #100b1ddd !important;
+  backdrop-filter: blur(12px);
+  box-shadow: 0 25px 80px #000b, 0 0 35px #a020ff33;
+}
+
+/* Deixa o cenário aparecer atrás dos painéis */
+.sidebar {
+  background: #090712df !important;
+  backdrop-filter: blur(12px);
+}
+
+.topbar {
+  background: #0e0a18c9;
+  backdrop-filter: blur(14px);
+}
+
+main {
+  background: transparent;
+}
+
+/* Movimento lento pelos 9 quadros */
+@keyframes zenithHomeWallpaper {
+  0%, 11.1% { background-position: center, 0% 0%; }
+  11.2%, 22.2% { background-position: center, 50% 0%; }
+  22.3%, 33.3% { background-position: center, 100% 0%; }
+  33.4%, 44.4% { background-position: center, 0% 50%; }
+  44.5%, 55.5% { background-position: center, 50% 50%; }
+  55.6%, 66.6% { background-position: center, 100% 50%; }
+  66.7%, 77.7% { background-position: center, 0% 100%; }
+  77.8%, 88.8% { background-position: center, 50% 100%; }
+  88.9%, 100% { background-position: center, 100% 100%; }
+}
+
+@keyframes zenithCaptchaWallpaper {
+  0%, 11.1% { background-position: center, 0% 0%; }
+  11.2%, 22.2% { background-position: center, 50% 0%; }
+  22.3%, 33.3% { background-position: center, 100% 0%; }
+  33.4%, 44.4% { background-position: center, 0% 50%; }
+  44.5%, 55.5% { background-position: center, 50% 50%; }
+  55.6%, 66.6% { background-position: center, 100% 50%; }
+  66.7%, 77.7% { background-position: center, 0% 100%; }
+  77.8%, 88.8% { background-position: center, 50% 100%; }
+  88.9%, 100% { background-position: center, 100% 100%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body::before,
+  #captchaGate::before {
+    animation: none;
+  }
+}
 </style><style>
 /* Carrossel de destaque: um banner por vez, transição lenta e controles acessíveis */
 .hero{display:block;position:relative;height:300px;overflow:hidden;}
