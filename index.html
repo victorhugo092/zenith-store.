@@ -165,7 +165,86 @@ side.innerHTML=rows;full.innerHTML=rows+`<div class="sumrow total"><span>Total</
 function checkout(){if(!cart.length){openView("shop");return}document.getElementById("modalTitle").textContent="Finalizar Pedido";document.getElementById("modalBody").innerHTML=`<div class="notice"><b>Pagamento em demonstração.</b> Esta versão não cobra valores, não gera Pix válido e não processa cartão. Para receber pagamentos reais, conecte um checkout de um provedor confiável.</div><div class="field"><label for="buyerName">Nome</label><input id="buyerName" autocomplete="name" placeholder="Seu nome" required></div><div class="field"><label for="buyerEmail">E-mail</label><input id="buyerEmail" type="email" autocomplete="email" placeholder="voce@email.com" required></div><div class="field"><label for="payMethod">Forma de pagamento</label><select id="payMethod"><option value="Pix copia e cola (demo)">Pix — copia e cola</option><option value="Pix QR Code (demo)">Pix — QR Code</option><option value="Cartão virtual (checkout externo)">Cartão virtual</option><option value="Boleto (checkout externo)">Boleto</option><option value="Outra forma (checkout externo)">Outras formas</option></select></div><div id="paymentInfo" class="notice" aria-live="polite"></div><p>Total: <b class="price">${money(total())}</b></p><button class="btn" type="button" onclick="createOrder()">Criar pedido de teste</button><p class="muted" style="font-size:12px">Não informe número de cartão, CVV, senha, CPF ou código de autenticação neste protótipo. Em produção, esses dados devem ser tratados somente pelo checkout seguro do provedor, quando realmente necessários.</p>`;document.getElementById("modalOverlay").classList.add("show");const method=document.getElementById("payMethod");method.addEventListener("change",updatePaymentInfo);updatePaymentInfo()}
 function updatePaymentInfo(){let method=document.getElementById("payMethod")?.value,box=document.getElementById("paymentInfo");if(!box)return;if(method==="Pix copia e cola (demo)"){box.innerHTML=`<b>Pix copia e cola — demonstração</b><p>Na loja real, o provedor vai gerar um código Pix válido para este pedido. Aqui não há cobrança nem código válido.</p><button type="button" class="btn" onclick="copyDemoPix()">Copiar código demonstrativo</button>`}else if(method==="Pix QR Code (demo)"){box.innerHTML=`<b>QR Code Pix — demonstração</b><div style="margin:12px auto;padding:12px;background:#fff;color:#111;width:160px;height:160px;display:grid;place-items:center;text-align:center;font-weight:900;border-radius:8px">QR<br>DEMO<br>NÃO PAGÁVEL</div><p>O QR verdadeiro deve ser criado pelo provedor de pagamento, vinculado ao valor e ao pedido.</p>`}else if(method?.includes("Cartão")){box.innerHTML=`<b>Cartão virtual</b><p>Em produção, você será encaminhado ao checkout seguro para inserir o cartão. Não digite dados de cartão neste site de demonstração.</p>`}else if(method?.includes("Boleto")){box.innerHTML=`<b>Boleto bancário</b><p>O boleto e a linha digitável só podem ser gerados por um provedor de pagamento conectado.</p>`}else{box.innerHTML=`<b>Outras formas</b><p>As opções disponíveis dependem do provedor de pagamento configurado pela loja.</p>`}}
 function copyDemoPix(){let text="PIX-DEMO-NAO-PAGAVEL-ZENITH-STORE";if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(text).then(()=>alert("Código demonstrativo copiado. Não é um Pix válido."),()=>prompt("Copie o código demonstrativo (não pagável):",text))}else prompt("Código demonstrativo (não pagável):",text)}
-function createOrder(){let name=document.getElementById("buyerName").value.trim(),email=document.getElementById("buyerEmail").value.trim();if(!name||!email.includes("@")){alert("Informe nome e e-mail válido.");return}let items=cart.map(x=>({...x,productName:PRODUCTS.find(p=>p.id===x.id).name,price:productPrice(PRODUCTS.find(p=>p.id===x.id),x.choice)}));orders.unshift({code:"ZS-"+Date.now().toString().slice(-7),name,email,items,total:total(),method:document.getElementById("payMethod").value,status:"Aguardando pagamento (demo)",date:new Date().toLocaleString("pt-BR")});save("zs_orders",orders);cart=[];save("zs_cart",cart);renderCart();renderOrders();closeModal();openView("orders")}
+async function createOrder() {
+  let name = document.getElementById("buyerName").value.trim();
+  let email = document.getElementById("buyerEmail").value.trim();
+
+  if (!name || !email.includes("@")) {
+    alert("Informe nome e e-mail válido.");
+    return;
+  }
+
+  if (!cart.length) {
+    alert("Seu carrinho está vazio.");
+    return;
+  }
+
+  const items = cart.map(x => ({
+    id: x.id,
+    choice: x.choice || "",
+    qty: Number(x.qty || x.quantity || 1)
+  }));
+
+  const method = document.getElementById("payMethod").value;
+
+  try {
+    const response = await fetch("/api/orders", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        name,
+        email,
+        method,
+        items
+      })
+    });
+
+    const result = await response.json();
+
+    if (!response.ok || !result.success) {
+      alert(result.message || "Não foi possível criar o pedido.");
+      return;
+    }
+
+    let orderItems = cart.map(x => {
+      const product = PRODUCTS.find(p => p.id === x.id);
+
+      return {
+        ...x,
+        productName: product ? product.name : x.id,
+        price: product ? productPrice(product, x.choice) : 0
+      };
+    });
+
+    orders.unshift({
+      code: result.code,
+      name,
+      email,
+      items: orderItems,
+      total: result.totalCents / 100,
+      method,
+      status: result.status,
+      date: new Date().toLocaleString("pt-BR")
+    });
+
+    save("zs_orders", orders);
+
+    cart = [];
+    save("zs_cart", cart);
+
+    renderCart();
+    renderOrders();
+    closeModal();
+    openView("orders");
+
+    alert("Pedido de demonstração criado! Código: " + result.code);
+  } catch (error) {
+    console.error(error);
+    alert("Não foi possível conectar ao servidor. Tente novamente.");
+  }
+}
 function markDelivered(code){let o=orders.find(x=>x.code===code);if(!o)return;o.status="Entregue (simulação)";save("zs_orders",orders);renderOrders();renderPurchaseOptions();alert("Marcado como entregue apenas nesta demonstração local.")}
 function renderOrders(){let el=document.getElementById("ordersPanel");el.innerHTML=orders.length?orders.map(o=>`<div class="order"><div class="row"><b>Pedido ${o.code}</b><span class="muted">${o.date}</span></div><p>${o.items.map(i=>(i.productName||PRODUCTS.find(p=>p.id===i.id)?.name||i.id)+(i.choice?" — "+i.choice:"")+" × "+i.qty).join("<br>")}</p><div class="row"><span>${o.status}</span><b class="price">${money(o.total)}</b></div><small class="muted">${o.method} · ${o.email}</small>${o.status!=="Entregue (simulação)"?`<button class="btn" style="margin-top:10px" onclick="markDelivered('${o.code}')">Marcar entregue (teste)</button>`:""}</div>`).join(""):"<p>Você ainda não tem pedidos neste navegador.</p>"}
 function openView(v){document.querySelectorAll('[id^="view-"]').forEach(e=>e.hidden=true);let el=document.getElementById("view-"+v);if(el)el.hidden=false;document.querySelectorAll(".nav button").forEach(b=>b.classList.toggle("active",b.dataset.view===v));if(v==="cart")renderCart();if(v==="orders")renderOrders();if(v==="feedback")renderFeedback();window.scrollTo({top:0,behavior:"smooth"})}
