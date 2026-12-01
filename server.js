@@ -4,26 +4,17 @@ const path = require('path');
 const crypto = require('crypto');
 const { Pool } = require('pg');
 
-// Carrega variáveis do .env local, se existir.
 const envFile = path.join(__dirname, '.env');
 
 if (fs.existsSync(envFile)) {
-  const lines = fs.readFileSync(envFile, 'utf8').split(/\r?\n/);
-
-  for (const line of lines) {
-    const trimmed = line.trim();
-
-    if (!trimmed || trimmed.startsWith('#')) continue;
-
-    const index = trimmed.indexOf('=');
-    if (index === -1) continue;
-
-    const key = trimmed.slice(0, index).trim();
-    const value = trimmed.slice(index + 1).trim();
-
-    if (!process.env[key]) {
-      process.env[key] = value.replace(/^["']|["']$/g, '');
-    }
+  for (const line of fs.readFileSync(envFile, 'utf8').split(/\r?\n/)) {
+    const t = line.trim();
+    if (!t || t.startsWith('#')) continue;
+    const i = t.indexOf('=');
+    if (i < 0) continue;
+    const k = t.slice(0, i).trim();
+    const v = t.slice(i + 1).trim().replace(/^["']|["']$/g, '');
+    if (!process.env[k]) process.env[k] = v;
   }
 }
 
@@ -41,90 +32,81 @@ const pool = process.env.DATABASE_URL
 
 let dbReady = false;
 
-// Catálogo atual do site.
-// Vamos atualizar esses valores junto com o index.html.
 const CATALOG = {
   'rbx-robux': {
-    price: 4990,
-    choices: []
+    choices: {
+      '100 Robux': 6.90,
+      '400 Robux': 24.90,
+      '800 Robux': 49.90,
+      '1700 Robux': 99.90
+    }
   },
-
+  'ft-vbucks': {
+    choices: {
+      '1.000 V-Bucks': 34.90,
+      '2.800 V-Bucks': 89.90,
+      '5.000 V-Bucks': 149.90,
+      '13.500 V-Bucks': 349.90
+    }
+  },
   'mc-game': {
     choices: {
-      'PC — Java & Bedrock': 9990,
-      'Console — código oficial': 12990
+      'PC — Java & Bedrock': 99.90,
+      'Console — código oficial': 129.90
     }
   },
-
   'forza-horizon': {
     choices: {
-      'Standard': 14990,
-      'Deluxe': 19990,
-      'Premium': 24990
+      'Standard': 149.90,
+      'Deluxe': 199.90,
+      'Premium': 249.90
     }
   },
-
   'gta5-game': {
     choices: {
-      'PC': 8990,
-      'Console': 12990
+      'PC': 89.90,
+      'Console': 129.90
     }
   },
-
   'gta6-game': {
-    price: 29990,
     choices: {
-      'Console': 29990
+      'Console — edição padrão': 299.90
     }
   },
-
-  'ft-card': {
-    price: 2590,
-    choices: []
-  },
-
-  'cod-card': {
-    price: 2990,
-    choices: []
-  }
+  'ft-card': { price: 25.90 },
+  'cod-card': { price: 29.90 }
 };
+
+const ADMIN_COOKIE = 'zenith_admin_session';
+const ADMIN_SESSION_MS = 8 * 60 * 60 * 1000;
+const loginAttempts = new Map();
 
 function sendJson(res, status, data) {
   res.writeHead(status, {
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store'
   });
-
   res.end(JSON.stringify(data));
 }
-const ADMIN_COOKIE = 'zenith_admin_session';
-const ADMIN_SESSION_MS = 8 * 60 * 60 * 1000; // 8 horas
-const loginAttempts = new Map();
 
 function safeCompare(a, b) {
-  const bufferA = Buffer.from(String(a));
-  const bufferB = Buffer.from(String(b));
-
-  if (bufferA.length !== bufferB.length) return false;
-
-  return crypto.timingSafeEqual(bufferA, bufferB);
+  const x = Buffer.from(String(a));
+  const y = Buffer.from(String(b));
+  return x.length === y.length && crypto.timingSafeEqual(x, y);
 }
 
 function createAdminToken() {
   const secret = process.env.ADMIN_SESSION_SECRET;
-
   if (!secret || secret.length < 32) {
-    throw new Error('ADMIN_SESSION_SECRET precisa ter pelo menos 32 caracteres.');
+    throw new Error('ADMIN_SESSION_SECRET precisa ter 32 caracteres ou mais.');
   }
 
   const payload = Buffer.from(JSON.stringify({
     exp: Date.now() + ADMIN_SESSION_MS
   })).toString('base64url');
 
-  const signature = crypto
-    .createHmac('sha256', secret)
-    .update(payload)
-    .digest('base64url');
+  const signature = crypto.createHmac('sha256', secret)
+    .update(payload).digest('base64url');
 
   return `${payload}.${signature}`;
 }
@@ -133,33 +115,23 @@ function verifyAdminToken(req) {
   const secret = process.env.ADMIN_SESSION_SECRET;
   if (!secret || secret.length < 32) return false;
 
-  const cookies = (req.headers.cookie || '').split(';');
-
-  const cookie = cookies.find(item =>
-    item.trim().startsWith(ADMIN_COOKIE + '=')
-  );
+  const cookie = (req.headers.cookie || '').split(';')
+    .map(x => x.trim())
+    .find(x => x.startsWith(ADMIN_COOKIE + '='));
 
   if (!cookie) return false;
 
-  const token = cookie.trim().slice(ADMIN_COOKIE.length + 1);
-  const parts = token.split('.');
-
+  const parts = cookie.slice(ADMIN_COOKIE.length + 1).split('.');
   if (parts.length !== 2) return false;
 
   const [payload, signature] = parts;
+  const expected = crypto.createHmac('sha256', secret)
+    .update(payload).digest('base64url');
 
-  const expectedSignature = crypto
-    .createHmac('sha256', secret)
-    .update(payload)
-    .digest('base64url');
-
-  if (!safeCompare(signature, expectedSignature)) return false;
+  if (!safeCompare(signature, expected)) return false;
 
   try {
-    const data = JSON.parse(
-      Buffer.from(payload, 'base64url').toString('utf8')
-    );
-
+    const data = JSON.parse(Buffer.from(payload, 'base64url').toString());
     return Number.isFinite(data.exp) && data.exp > Date.now();
   } catch {
     return false;
@@ -171,8 +143,7 @@ function setAdminCookie(res, token) {
     process.env.RENDER === 'true';
 
   res.setHeader('Set-Cookie',
-    `${ADMIN_COOKIE}=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${Math.floor(ADMIN_SESSION_MS / 1000)}${secure ? '; Secure' : ''}`
-  );
+    `${ADMIN_COOKIE}=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=28800${secure ? '; Secure' : ''}`);
 }
 
 function clearAdminCookie(res) {
@@ -180,42 +151,9 @@ function clearAdminCookie(res) {
     process.env.RENDER === 'true';
 
   res.setHeader('Set-Cookie',
-    `${ADMIN_COOKIE}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0${secure ? '; Secure' : ''}`
-  );
+    `${ADMIN_COOKIE}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0${secure ? '; Secure' : ''}`);
 }
 
-function isLoginBlocked(ip) {
-  const attempt = loginAttempts.get(ip);
-
-  if (!attempt) return false;
-
-  if (attempt.blockedUntil && attempt.blockedUntil > Date.now()) {
-    return true;
-  }
-
-  if (Date.now() - attempt.firstAt > 15 * 60 * 1000) {
-    loginAttempts.delete(ip);
-  }
-
-  return false;
-}
-
-function recordLoginFailure(ip) {
-  const now = Date.now();
-  let attempt = loginAttempts.get(ip);
-
-  if (!attempt || now - attempt.firstAt > 15 * 60 * 1000) {
-    attempt = { count: 0, firstAt: now };
-  }
-
-  attempt.count++;
-
-  if (attempt.count >= 5) {
-    attempt.blockedUntil = now + 15 * 60 * 1000;
-  }
-
-  loginAttempts.set(ip, attempt);
-}
 function readBody(req, maxBytes = 100000) {
   return new Promise((resolve, reject) => {
     let body = '';
@@ -223,13 +161,11 @@ function readBody(req, maxBytes = 100000) {
 
     req.on('data', chunk => {
       size += chunk.length;
-
       if (size > maxBytes) {
-        reject(new Error('Corpo da requisição muito grande.'));
+        reject(new Error('Requisição muito grande.'));
         req.destroy();
         return;
       }
-
       body += chunk.toString('utf8');
     });
 
@@ -262,20 +198,26 @@ async function prepareDatabase() {
         total_cents INTEGER NOT NULL,
         payment_method TEXT NOT NULL,
         status TEXT NOT NULL,
+        delivery_note TEXT NOT NULL DEFAULT '',
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       )
     `);
 
+    await pool.query(`
+      ALTER TABLE orders
+      ADD COLUMN IF NOT EXISTS delivery_note TEXT NOT NULL DEFAULT ''
+    `);
+
     dbReady = true;
-    console.log('PostgreSQL conectado e tabela orders preparada.');
+    console.log('Banco de dados pronto.');
   } catch (error) {
     dbReady = false;
-    console.error('Falha ao preparar PostgreSQL:', error.message);
+    console.error('Erro no banco:', error.message);
   }
 }
 
 function calculateOrder(items) {
-  if (!Array.isArray(items) || items.length === 0 || items.length > 50) {
+  if (!Array.isArray(items) || !items.length || items.length > 50) {
     throw new Error('Itens do pedido inválidos.');
   }
 
@@ -284,65 +226,82 @@ function calculateOrder(items) {
 
   for (const item of items) {
     const product = CATALOG[item.id];
-
-    if (!product) {
-      throw new Error('Produto inválido: ' + item.id);
-    }
+    if (!product) throw new Error('Produto inválido.');
 
     const qty = Number(item.qty);
-
     if (!Number.isInteger(qty) || qty < 1 || qty > 20) {
       throw new Error('Quantidade inválida.');
     }
 
     let price;
 
-    if (product.choices && !Array.isArray(product.choices)) {
+    if (product.choices) {
       price = product.choices[item.choice];
-
-      if (typeof price !== 'number') {
-        throw new Error('Versão inválida do produto.');
-      }
     } else {
       price = product.price;
-
-      if (typeof price !== 'number') {
-        throw new Error('Preço do produto não configurado.');
-      }
     }
 
-    total += price * qty;
+    if (typeof price !== 'number') {
+      throw new Error('Opção ou preço inválido.');
+    }
+
+    const cents = Math.round(price * 100);
+    total += cents * qty;
 
     validatedItems.push({
       id: item.id,
       choice: item.choice || '',
       qty,
-      unitPriceCents: price
+      unitPriceCents: cents
     });
   }
 
   if (!Number.isSafeInteger(total) || total <= 0) {
-    throw new Error('Total do pedido inválido.');
+    throw new Error('Total inválido.');
   }
 
   return { total, validatedItems };
 }
 
+function loginBlocked(ip) {
+  const a = loginAttempts.get(ip);
+  if (!a) return false;
+
+  if (a.blockedUntil && a.blockedUntil > Date.now()) return true;
+
+  if (Date.now() - a.firstAt > 15 * 60 * 1000) {
+    loginAttempts.delete(ip);
+  }
+  return false;
+}
+
+function loginFailure(ip) {
+  const now = Date.now();
+  let a = loginAttempts.get(ip);
+
+  if (!a || now - a.firstAt > 15 * 60 * 1000) {
+    a = { count: 0, firstAt: now };
+  }
+
+  a.count++;
+  if (a.count >= 5) a.blockedUntil = now + 15 * 60 * 1000;
+  loginAttempts.set(ip, a);
+}
+
 async function handleApi(req, res, url) {
-  // Login privado do administrador.
   if (req.method === 'POST' && url.pathname === '/api/admin/login') {
-    const adminPassword = process.env.ADMIN_PASSWORD;
-    const sessionSecret = process.env.ADMIN_SESSION_SECRET;
     const ip = req.socket.remoteAddress || 'unknown';
 
-    if (!adminPassword || !sessionSecret || sessionSecret.length < 32) {
+    if (!process.env.ADMIN_PASSWORD ||
+        !process.env.ADMIN_SESSION_SECRET ||
+        process.env.ADMIN_SESSION_SECRET.length < 32) {
       return sendJson(res, 503, {
         success: false,
-        message: 'A configuração do administrador está incompleta.'
+        message: 'Configure ADMIN_PASSWORD e ADMIN_SESSION_SECRET.'
       });
     }
 
-    if (isLoginBlocked(ip)) {
+    if (loginBlocked(ip)) {
       return sendJson(res, 429, {
         success: false,
         message: 'Muitas tentativas. Aguarde 15 minutos.'
@@ -351,13 +310,9 @@ async function handleApi(req, res, url) {
 
     try {
       const body = await readBody(req, 5000);
-      const password = typeof body.password === 'string'
-        ? body.password
-        : '';
 
-      if (!safeCompare(password, adminPassword)) {
-        recordLoginFailure(ip);
-
+      if (!safeCompare(body.password || '', process.env.ADMIN_PASSWORD)) {
+        loginFailure(ip);
         return sendJson(res, 401, {
           success: false,
           message: 'Senha incorreta.'
@@ -365,35 +320,30 @@ async function handleApi(req, res, url) {
       }
 
       loginAttempts.delete(ip);
+      setAdminCookie(res, createAdminToken());
 
-      const token = createAdminToken();
-      setAdminCookie(res, token);
-
-      return sendJson(res, 200, {
-        success: true,
-        message: 'Login realizado.'
-      });
+      return sendJson(res, 200, { success: true });
     } catch (error) {
-      console.error('Erro no login administrativo:', error.message);
-
       return sendJson(res, 400, {
         success: false,
-        message: 'Não foi possível realizar o login.'
+        message: error.message
       });
     }
   }
 
-  // Encerrar sessão administrativa.
   if (req.method === 'POST' && url.pathname === '/api/admin/logout') {
     clearAdminCookie(res);
+    return sendJson(res, 200, { success: true });
+  }
 
+  if (req.method === 'GET' && url.pathname === '/api/admin/check') {
     return sendJson(res, 200, {
-      success: true
+      success: true,
+      authenticated: verifyAdminToken(req)
     });
   }
 
-  // Consultar pedidos: somente administrador autenticado.
-  if (req.method === 'GET' && url.pathname === '/api/admin/orders') {
+  if (url.pathname.startsWith('/api/admin/')) {
     if (!verifyAdminToken(req)) {
       return sendJson(res, 401, {
         success: false,
@@ -408,59 +358,136 @@ async function handleApi(req, res, url) {
       });
     }
 
-    try {
-      const requestedLimit = Number(url.searchParams.get('limit') || 50);
-      const requestedOffset = Number(url.searchParams.get('offset') || 0);
+    if (req.method === 'GET' && url.pathname === '/api/admin/orders') {
+      try {
+        const result = await pool.query(`
+          SELECT id, code, customer_name, customer_email, items,
+                 total_cents, payment_method, status, delivery_note, created_at
+          FROM orders ORDER BY created_at DESC LIMIT 100
+        `);
 
-      const limit = Number.isInteger(requestedLimit)
-        ? Math.min(Math.max(requestedLimit, 1), 100)
-        : 50;
+        return sendJson(res, 200, {
+          success: true,
+          orders: result.rows
+        });
+      } catch (error) {
+        return sendJson(res, 500, {
+          success: false,
+          message: 'Erro ao consultar pedidos.'
+        });
+      }
+    }
 
-      const offset = Number.isInteger(requestedOffset)
-        ? Math.max(requestedOffset, 0)
-        : 0;
+    if (req.method === 'POST' &&
+        url.pathname.startsWith('/api/admin/orders/')) {
+      const code = decodeURIComponent(
+        url.pathname.slice('/api/admin/orders/'.length)
+      );
 
-      const [ordersResult, countResult] = await Promise.all([
-        pool.query(
-          `SELECT id, code, customer_name, customer_email, items,
-                  total_cents, payment_method, status, created_at
-           FROM orders
-           ORDER BY created_at DESC
-           LIMIT $1 OFFSET $2`,
-          [limit, offset]
-        ),
-        pool.query('SELECT COUNT(*)::int AS total FROM orders')
-      ]);
+      try {
+        const body = await readBody(req, 10000);
+        const status = String(body.status || '').trim();
+        const note = String(body.deliveryNote || '').trim();
 
-      return sendJson(res, 200, {
-        success: true,
-        orders: ordersResult.rows,
-        total: countResult.rows[0].total,
-        limit,
-        offset
-      });
-    } catch (error) {
-      console.error('Erro ao consultar pedidos:', error.message);
+        const allowed = [
+          'Aguardando pagamento',
+          'Pagamento confirmado',
+          'Em preparação',
+          'Entregue',
+          'Cancelado'
+        ];
 
-      return sendJson(res, 500, {
+        if (!allowed.includes(status)) {
+          return sendJson(res, 400, {
+            success: false,
+            message: 'Status inválido.'
+          });
+        }
+
+        if (note.length > 3000) {
+          return sendJson(res, 400, {
+            success: false,
+            message: 'Informação de entrega muito longa.'
+          });
+        }
+
+        const result = await pool.query(`
+          UPDATE orders
+          SET status = $1, delivery_note = $2
+          WHERE code = $3
+          RETURNING code, status, delivery_note
+        `, [status, note, code]);
+
+        if (!result.rowCount) {
+          return sendJson(res, 404, {
+            success: false,
+            message: 'Pedido não encontrado.'
+          });
+        }
+
+        return sendJson(res, 200, {
+          success: true,
+          order: result.rows[0]
+        });
+      } catch (error) {
+        return sendJson(res, 400, {
+          success: false,
+          message: 'Não foi possível atualizar o pedido.'
+        });
+      }
+    }
+
+    return sendJson(res, 404, { success: false, message: 'Não encontrado.' });
+  }
+
+  if (req.method === 'GET' && url.pathname === '/api/order') {
+    if (!pool || !dbReady) {
+      return sendJson(res, 503, {
         success: false,
-        message: 'Não foi possível consultar os pedidos.'
+        message: 'Banco de dados indisponível.'
       });
     }
+
+    const code = String(url.searchParams.get('code') || '').trim();
+    const email = String(url.searchParams.get('email') || '').trim();
+
+    if (!code || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return sendJson(res, 400, {
+        success: false,
+        message: 'Informe o código e o e-mail do pedido.'
+      });
+    }
+
+    const result = await pool.query(`
+      SELECT code, customer_name, items, total_cents, status,
+             delivery_note, created_at
+      FROM orders
+      WHERE code = $1 AND LOWER(customer_email) = LOWER($2)
+    `, [code, email]);
+
+    if (!result.rowCount) {
+      return sendJson(res, 404, {
+        success: false,
+        message: 'Pedido não encontrado.'
+      });
+    }
+
+    return sendJson(res, 200, {
+      success: true,
+      order: result.rows[0]
+    });
   }
-  // Status do banco de dados.
+
   if (req.method === 'GET' && url.pathname === '/api/db-status') {
     return sendJson(res, 200, { connected: dbReady });
   }
 
-  // Verificação do Cloudflare Turnstile.
   if (req.method === 'POST' && url.pathname === '/api/verify-captcha') {
     const secret = process.env.TURNSTILE_SECRET_KEY;
-
     if (!secret) {
       return sendJson(res, 503, {
         success: false,
-        message: 'CAPTCHA não configurado no servidor.'
+        message: 'CAPTCHA não configurado.'
       });
     }
 
@@ -468,11 +495,8 @@ async function handleApi(req, res, url) {
       const body = await readBody(req);
       const token = body.token || body.captchaToken;
 
-      if (!token || typeof token !== 'string') {
-        return sendJson(res, 400, {
-          success: false,
-          message: 'Token do CAPTCHA ausente.'
-        });
+      if (typeof token !== 'string' || !token) {
+        return sendJson(res, 400, { success: false });
       }
 
       const form = new URLSearchParams();
@@ -495,84 +519,57 @@ async function handleApi(req, res, url) {
       );
 
       const result = await response.json();
-
       return sendJson(res, 200, {
         success: result.success === true
       });
-    } catch (error) {
-      console.error('Erro no CAPTCHA:', error.message);
-
-      return sendJson(res, 500, {
-        success: false,
-        message: 'Não foi possível validar o CAPTCHA.'
-      });
+    } catch {
+      return sendJson(res, 500, { success: false });
     }
   }
 
-  // Criação de pedido de demonstração no banco.
   if (req.method === 'POST' && url.pathname === '/api/orders') {
     if (!pool || !dbReady) {
       return sendJson(res, 503, {
         success: false,
-        message: 'Banco de dados ainda não está disponível.'
+        message: 'Banco de dados indisponível.'
       });
     }
 
     try {
       const body = await readBody(req);
-
       const name = String(body.name || '').trim();
       const email = String(body.email || '').trim();
-      const method = String(body.method || 'Demo').trim();
+      const method = String(body.method || 'Demonstração').trim();
 
       if (name.length < 2 || name.length > 100) {
-        return sendJson(res, 400, {
-          success: false,
-          message: 'Nome inválido.'
-        });
+        return sendJson(res, 400, { success: false, message: 'Nome inválido.' });
       }
 
-      if (
-        email.length > 200 ||
-        !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
-      ) {
-        return sendJson(res, 400, {
-          success: false,
-          message: 'E-mail inválido.'
-        });
+      if (email.length > 200 ||
+          !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        return sendJson(res, 400, { success: false, message: 'E-mail inválido.' });
       }
 
-      if (method.length < 1 || method.length > 50) {
-        return sendJson(res, 400, {
-          success: false,
-          message: 'Método de pagamento inválido.'
-        });
+      if (!method || method.length > 50) {
+        return sendJson(res, 400, { success: false, message: 'Pagamento inválido.' });
       }
 
       const { total, validatedItems } = calculateOrder(body.items);
 
-      const code = 'ZS-' +
-        Date.now().toString(36).toUpperCase() +
-        '-' +
-        crypto.randomBytes(3).toString('hex').toUpperCase();
+      const code = 'ZS-' + Date.now().toString(36).toUpperCase() +
+        '-' + crypto.randomBytes(3).toString('hex').toUpperCase();
 
-      const status = 'Pedido de teste — aguardando pagamento';
+      const status = 'Aguardando pagamento';
 
-      await pool.query(
-        `INSERT INTO orders
+      await pool.query(`
+        INSERT INTO orders
           (code, customer_name, customer_email, items,
            total_cents, payment_method, status)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-        [
-          code,
-          name,
-          email,
-          JSON.stringify(validatedItems),
-          total,
-          method,
-          status
-        ]
-      );
+        VALUES ($1, $2, $3, $4, $5, $6, $7)
+      `, [
+        code, name, email, JSON.stringify(validatedItems),
+        total, method, status
+      ]);
 
       return sendJson(res, 201, {
         success: true,
@@ -581,8 +578,6 @@ async function handleApi(req, res, url) {
         status
       });
     } catch (error) {
-      console.error('Erro ao criar pedido:', error.message);
-
       return sendJson(res, 400, {
         success: false,
         message: error.message || 'Não foi possível criar o pedido.'
@@ -590,10 +585,7 @@ async function handleApi(req, res, url) {
     }
   }
 
-  return sendJson(res, 404, {
-    success: false,
-    message: 'Não encontrado.'
-  });
+  return sendJson(res, 404, { success: false, message: 'Não encontrado.' });
 }
 
 const MIME_TYPES = {
@@ -606,6 +598,7 @@ const MIME_TYPES = {
   '.jpeg': 'image/jpeg',
   '.webp': 'image/webp',
   '.wav': 'audio/wav',
+  '.mp4': 'video/mp4',
   '.svg': 'image/svg+xml',
   '.ico': 'image/x-icon'
 };
@@ -614,7 +607,18 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
 
   if (url.pathname.startsWith('/api/')) {
-    return handleApi(req, res, url);
+    try {
+      return await handleApi(req, res, url);
+    } catch (error) {
+      console.error('Erro na API:', error);
+      if (!res.headersSent) {
+        return sendJson(res, 500, {
+          success: false,
+          message: 'Erro interno do servidor.'
+        });
+      }
+      return res.end();
+    }
   }
 
   if (req.method !== 'GET' && req.method !== 'HEAD') {
@@ -623,7 +627,6 @@ const server = http.createServer(async (req, res) => {
   }
 
   let pathname;
-
   try {
     pathname = decodeURIComponent(url.pathname);
   } catch {
@@ -640,7 +643,7 @@ const server = http.createServer(async (req, res) => {
     relative.startsWith('..') ||
     path.isAbsolute(relative) ||
     relative.split(path.sep).some(part => part.startsWith('.')) ||
-    ['server.js', 'package.json', 'package-lock.json'].includes(relative)
+    ['server.js', 'package.json', 'package-lock.json', '.env'].includes(relative)
   ) {
     res.writeHead(404);
     return res.end('Não encontrado.');
