@@ -35,8 +35,8 @@ const products=[
 {id:'forza-horizon',name:'Forza Horizon',description:'Escolha a edição do jogo.',image:'assets/forza.png',choices:[{name:'Standard',price:149.90},{name:'Deluxe',price:199.90},{name:'Premium',price:249.90}]},
 {id:'gta5-game',name:'GTA V',description:'Grand Theft Auto V.',image:'assets/gta_hero.jpg',choices:[{name:'PC',price:89.90},{name:'Console',price:129.90}]},
 {id:'gta6-game',name:'GTA VI',description:'Edição padrão para console.',image:'assets/gta_hero.jpg',choices:[{name:'Console — edição padrão',price:299.90}]},
-{id:'ft-card',name:'Cartão Fortnite',description:'Cartão digital Fortnite.',image:'assets/fortnite.png',choices:[{name:'Cartão Fortnite',price:25.90}]},
-{id:'cod-card',name:'Call of Duty',description:'Cartão / conteúdo digital Call of Duty.',image:'assets/cod.png',choices:[{name:'Cartão Call of Duty',price:29.90}]}
+{id:'ft-card',name:'Cartão Fortnite',description:'Cartão digital Fortnite.',image:'assets/fortnite_hero.jpg',choices:[{name:'Cartão Fortnite',price:25.90}]},
+{id:'cod-card',name:'Call of Duty',description:'Cartão / conteúdo digital Call of Duty.',image:'assets/cod_hero.jpg',choices:[{name:'Cartão Call of Duty',price:29.90}]}
 ];let cart=JSON.parse(localStorage.getItem('zs_cart')||'[]'),localOrders=JSON.parse(localStorage.getItem('zs_orders')||'[]'),feedbacks=JSON.parse(localStorage.getItem('zs_feedback')||'[]');let captchaToken='',checkoutCaptchaToken='',currentCustomerTicket=null,currentAdminTicket=null;
 function money(v){return Number(v).toLocaleString('pt-BR',{style:'currency',currency:'BRL'})}function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function saveCart(){localStorage.setItem('zs_cart',JSON.stringify(cart));updateCartCount()}function updateCartCount(){document.getElementById('cartCount').textContent=cart.reduce((s,i)=>s+Number(i.quantity||0),0)}
