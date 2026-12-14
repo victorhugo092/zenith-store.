@@ -34,7 +34,7 @@ const products=[
 {id:'mc-game',name:'Minecraft',description:'Escolha a edição disponível.',image:'assets/minecraft.png.jpeg',choices:[{name:'PC — Java & Bedrock',price:99.90},{name:'Console — código oficial',price:129.90}]},
 {id:'forza-horizon',name:'Forza Horizon',description:'Escolha a edição do jogo.',image:'assets/forza.png',choices:[{name:'Standard',price:149.90},{name:'Deluxe',price:199.90},{name:'Premium',price:249.90}]},
 {id:'gta5-game',name:'GTA V',description:'Grand Theft Auto V.',image:'assets/gta_hero.jpg',choices:[{name:'PC',price:89.90},{name:'Console',price:129.90}]},
-{id:'gta6-game',name:'GTA VI',description:'Edição padrão para console.',image:'assets/gta_hero.jp',choices:[{name:'Console — edição padrão',price:299.90}]},
+{id:'gta6-game',name:'GTA VI',description:'Edição padrão para console.',image:'assets/gta_hero.jpg',choices:[{name:'Console — edição padrão',price:299.90}]},
 {id:'ft-card',name:'Cartão Fortnite',description:'Cartão digital Fortnite.',image:'assets/fortnite.png',choices:[{name:'Cartão Fortnite',price:25.90}]},
 {id:'cod-card',name:'Call of Duty',description:'Cartão / conteúdo digital Call of Duty.',image:'assets/cod.png',choices:[{name:'Cartão Call of Duty',price:29.90}]}
 ];let cart=JSON.parse(localStorage.getItem('zs_cart')||'[]'),localOrders=JSON.parse(localStorage.getItem('zs_orders')||'[]'),feedbacks=JSON.parse(localStorage.getItem('zs_feedback')||'[]');let captchaToken='',checkoutCaptchaToken='',currentCustomerTicket=null,currentAdminTicket=null;
